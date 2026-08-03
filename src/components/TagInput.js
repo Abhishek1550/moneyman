@@ -1,0 +1,72 @@
+import { useState } from "react";
+import { View, TextInput, FlatList, TouchableOpacity, Text, StyleSheet } from "react-native";
+
+// Free-text field with autocomplete suggestions drawn from values you've
+// already used - used for category, place, and person fields alike. There
+// are no preset values for any of them.
+export default function TagInput({ value, onChange, suggestions, placeholder }) {
+  const [focused, setFocused] = useState(false);
+
+  const filtered = value
+    ? suggestions.filter((s) => s.toLowerCase().includes(value.toLowerCase()) && s.toLowerCase() !== value.toLowerCase())
+    : suggestions;
+
+  const showSuggestions = focused && filtered.length > 0;
+
+  return (
+    <View>
+      <TextInput
+        style={styles.input}
+        value={value}
+        onChangeText={onChange}
+        placeholder={placeholder}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setTimeout(() => setFocused(false), 150)}
+      />
+      {showSuggestions && (
+        <View style={styles.suggestionBox}>
+          <FlatList
+            data={filtered.slice(0, 6)}
+            keyExtractor={(item) => item}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.suggestionItem}
+                onPress={() => {
+                  onChange(item);
+                  setFocused(false);
+                }}
+              >
+                <Text>{item}</Text>
+              </TouchableOpacity>
+            )}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+  },
+  suggestionBox: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+    maxHeight: 180,
+    backgroundColor: "#fff",
+  },
+  suggestionItem: {
+    padding: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+  },
+});
