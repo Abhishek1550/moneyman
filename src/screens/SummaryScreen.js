@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { View, Text, FlatList, StyleSheet } from "react-native";
 import { useUid } from "../lib/AuthContext";
 import { subscribeToExpenses } from "../lib/expenses";
-import { startOfMonth, formatMonthYear } from "../lib/dateUtils";
+import { useCategoryLookup } from "../lib/categoryLookup";
+import { usePlaceLookup } from "../lib/placeLookup";
+import { startOfMonth, endOfMonth, formatMonthYear } from "../lib/dateUtils";
 
 function groupTotals(expenses, field) {
   const totals = {};
@@ -41,19 +43,31 @@ function BreakdownSection({ title, rows, total, emptyText }) {
 
 export default function SummaryScreen() {
   const uid = useUid();
+  const { categoryName, subcategoryName } = useCategoryLookup(uid);
+  const { placeName } = usePlaceLookup(uid);
   const [expenses, setExpenses] = useState([]);
 
   useEffect(() => subscribeToExpenses(uid, setExpenses), [uid]);
 
   const monthStart = startOfMonth(new Date());
+  const monthEnd = endOfMonth(new Date());
   const thisMonth = useMemo(
-    () => expenses.filter((e) => e.date >= monthStart),
-    [expenses, monthStart]
+    () =>
+      expenses
+        .filter((e) => e.date >= monthStart && e.date <= monthEnd)
+        .map((e) => ({
+          ...e,
+          category: categoryName(e.categoryId),
+          subcategory: e.subcategoryId ? subcategoryName(e.subcategoryId) : "",
+          place: e.placeId ? placeName(e.placeId) : "",
+        })),
+    [expenses, monthStart, monthEnd, categoryName, subcategoryName, placeName]
   );
 
   const total = thisMonth.reduce((sum, e) => sum + e.amount, 0);
 
   const byCategory = useMemo(() => groupTotals(thisMonth, "category"), [thisMonth]);
+  const bySubcategory = useMemo(() => groupTotals(thisMonth, "subcategory"), [thisMonth]);
   const byPlace = useMemo(() => groupTotals(thisMonth, "place"), [thisMonth]);
   const byPerson = useMemo(() => groupTotals(thisMonth, "person"), [thisMonth]);
 
@@ -74,6 +88,7 @@ export default function SummaryScreen() {
           ) : (
             <>
               <BreakdownSection title="By category" rows={byCategory} total={total} />
+              <BreakdownSection title="By subcategory" rows={bySubcategory} total={total} />
               <BreakdownSection title="By place" rows={byPlace} total={total} />
               <BreakdownSection title="By person" rows={byPerson} total={total} />
             </>

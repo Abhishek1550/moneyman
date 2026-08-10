@@ -5,7 +5,10 @@ export default function ExpenseListItem({ expense, onPress }) {
   return (
     <TouchableOpacity style={styles.row} onPress={onPress}>
       <View style={styles.left}>
-        <Text style={styles.category}>{expense.category}</Text>
+        <Text style={styles.category}>
+          {expense.category}
+          {!!expense.subcategory && ` › ${expense.subcategory}`}
+        </Text>
         {!!(expense.place || expense.person) && (
           <Text style={styles.tags}>
             {[expense.place, expense.person].filter(Boolean).join(" · ")}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,28 +14,68 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { useUid } from "../lib/AuthContext";
 import { updateExpense, deleteExpense } from "../lib/expenses";
 import { addTagIfMissing, subscribeToTags } from "../lib/tags";
+import { findOrCreateCategory } from "../lib/categories";
+import { findOrCreateSubcategory } from "../lib/subcategories";
+import { findOrCreatePlace } from "../lib/places";
+import { useCategoryLookup } from "../lib/categoryLookup";
+import { usePlaceLookup } from "../lib/placeLookup";
 import { formatDate } from "../lib/dateUtils";
 import TagInput from "../components/TagInput";
+import PlaceInput from "../components/PlaceInput";
 
 export default function EditExpenseScreen({ route, navigation }) {
   const uid = useUid();
   const original = route.params.expense;
-  const [categories, setCategories] = useState([]);
-  const [places, setPlaces] = useState([]);
+  const { categories, subcategories, findCategoryByName } = useCategoryLookup(uid);
+  const { places } = usePlaceLookup(uid);
   const [people, setPeople] = useState([]);
   const [amount, setAmount] = useState(String(original.amount));
   const [category, setCategory] = useState(original.category);
+  const [subcategory, setSubcategory] = useState(original.subcategory || "");
   const [note, setNote] = useState(original.note || "");
   const [place, setPlace] = useState(original.place || "");
   const [mapsLink, setMapsLink] = useState(original.mapsLink || "");
+  const [pendingPlaceData, setPendingPlaceData] = useState(null); // { mapsLink, placeId } | null
   const [person, setPerson] = useState(original.person || "");
   const [date, setDate] = useState(new Date(original.date));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => subscribeToTags(uid, "categories", setCategories), [uid]);
-  useEffect(() => subscribeToTags(uid, "places", setPlaces), [uid]);
   useEffect(() => subscribeToTags(uid, "people", setPeople), [uid]);
+
+  const activeCategoryNames = useMemo(
+    () => categories.filter((c) => !c.archived).map((c) => c.name),
+    [categories]
+  );
+
+  const activePlaceNames = useMemo(
+    () => places.filter((p) => !p.archived).map((p) => p.name),
+    [places]
+  );
+
+  function handlePlaceTextChange(text) {
+    setPlace(text);
+    setMapsLink("");
+    setPendingPlaceData(null);
+  }
+
+  function handleResolvedPlace({ name, mapsLink: newMapsLink, placeId }) {
+    setPlace(name);
+    setMapsLink(newMapsLink);
+    setPendingPlaceData({ mapsLink: newMapsLink, placeId });
+  }
+
+  const subcategorySuggestions = useMemo(() => {
+    const matched = findCategoryByName(category);
+    if (!matched) return [];
+    return [
+      ...new Set(
+        subcategories
+          .filter((s) => s.categoryId === matched.id && !s.archived)
+          .map((s) => s.name)
+      ),
+    ].sort();
+  }, [subcategories, category, findCategoryByName]);
 
   const canSave = amount.trim().length > 0 && !isNaN(Number(amount)) && Number(amount) > 0 && category.trim().length > 0;
 
@@ -43,15 +83,24 @@ export default function EditExpenseScreen({ route, navigation }) {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      await addTagIfMissing(uid, "categories", category);
-      if (place.trim()) await addTagIfMissing(uid, "places", place);
+      const categoryId = await findOrCreateCategory(uid, category);
+      const subcategoryId = subcategory.trim()
+        ? await findOrCreateSubcategory(uid, categoryId, subcategory)
+        : null;
+      const placeId = place.trim()
+        ? await findOrCreatePlace(uid, {
+            name: place,
+            mapsLink: pendingPlaceData?.mapsLink,
+            placeId: pendingPlaceData?.placeId,
+          })
+        : null;
       if (person.trim()) await addTagIfMissing(uid, "people", person);
       await updateExpense(uid, original.id, {
         amount: Number(amount),
-        category: category.trim(),
+        categoryId,
+        subcategoryId,
         note,
-        place: place.trim(),
-        mapsLink: mapsLink.trim(),
+        placeId,
         person: person.trim(),
         date,
       });
@@ -78,7 +127,7 @@ export default function EditExpenseScreen({ route, navigation }) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {original.source !== "manual" && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>
@@ -93,31 +142,30 @@ export default function EditExpenseScreen({ route, navigation }) {
       <TextInput style={styles.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
 
       <Text style={styles.label}>Category</Text>
-      <TagInput value={category} onChange={setCategory} suggestions={categories} placeholder="Category" />
+      <TagInput value={category} onChange={setCategory} suggestions={activeCategoryNames} placeholder="Category" />
+
+      <Text style={styles.label}>Subcategory (optional)</Text>
+      <TagInput
+        value={subcategory}
+        onChange={setSubcategory}
+        suggestions={subcategorySuggestions}
+        placeholder="e.g. Groceries, Fuel"
+      />
 
       <Text style={styles.label}>Note (optional)</Text>
       <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="Note" />
 
       <Text style={styles.label}>Place (optional)</Text>
-      <TagInput value={place} onChange={setPlace} suggestions={places} placeholder="e.g. Third Wave Coffee" />
-
-      {!!place.trim() && (
-        <>
-          <Text style={styles.label}>Maps link (optional)</Text>
-          <TextInput
-            style={styles.input}
-            value={mapsLink}
-            onChangeText={setMapsLink}
-            placeholder="Paste a Google Maps share link"
-            autoCapitalize="none"
-            keyboardType="url"
-          />
-          {!!mapsLink.trim() && (
-            <TouchableOpacity onPress={() => Linking.openURL(mapsLink.trim())}>
-              <Text style={styles.openMapsLink}>Open in Maps</Text>
-            </TouchableOpacity>
-          )}
-        </>
+      <PlaceInput
+        value={place}
+        onChange={handlePlaceTextChange}
+        savedPlaceNames={activePlaceNames}
+        onResolvedPlace={handleResolvedPlace}
+      />
+      {!!mapsLink.trim() && (
+        <TouchableOpacity onPress={() => Linking.openURL(mapsLink.trim())}>
+          <Text style={styles.openMapsLink}>Open in Maps</Text>
+        </TouchableOpacity>
       )}
 
       <Text style={styles.label}>Person (optional)</Text>

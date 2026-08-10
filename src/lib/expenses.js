@@ -38,14 +38,14 @@ export function subscribeToExpenses(uid, callback) {
 
 export async function addManualExpense(
   uid,
-  { amount, category, note, date, place, mapsLink, person }
+  { amount, categoryId, subcategoryId, note, date, placeId, person }
 ) {
   await addDoc(expensesCollection(uid), {
     amount,
-    category,
+    categoryId,
+    subcategoryId: subcategoryId || null,
     note: note || "",
-    place: place || "",
-    mapsLink: mapsLink || "",
+    placeId: placeId || null,
     person: person || "",
     date: Timestamp.fromDate(date),
     source: "manual",
@@ -62,7 +62,7 @@ export async function addManualExpense(
 // wait for future months to arrive.
 export async function addSplitExpense(
   uid,
-  { amount, category, note, startDate, months, place, mapsLink, person }
+  { amount, categoryId, subcategoryId, note, startDate, months, placeId, person }
 ) {
   const groupId = doc(expensesCollection(uid)).id;
   const base = Math.floor((amount / months) * 100) / 100;
@@ -82,10 +82,10 @@ export async function addSplitExpense(
     const ref = doc(expensesCollection(uid));
     batch.set(ref, {
       amount: installmentAmount,
-      category,
+      categoryId,
+      subcategoryId: subcategoryId || null,
       note: note || "",
-      place: place || "",
-      mapsLink: mapsLink || "",
+      placeId: placeId || null,
       person: person || "",
       date: Timestamp.fromDate(entryDate),
       source: "split",
@@ -101,14 +101,14 @@ export async function addSplitExpense(
 export async function updateExpense(
   uid,
   id,
-  { amount, category, note, date, place, mapsLink, person }
+  { amount, categoryId, subcategoryId, note, date, placeId, person }
 ) {
   await updateDoc(doc(expensesCollection(uid), id), {
     amount,
-    category,
+    categoryId,
+    subcategoryId: subcategoryId || null,
     note: note || "",
-    place: place || "",
-    mapsLink: mapsLink || "",
+    placeId: placeId || null,
     person: person || "",
     date: Timestamp.fromDate(date),
   });

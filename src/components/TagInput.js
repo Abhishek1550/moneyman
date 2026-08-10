@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, TextInput, FlatList, TouchableOpacity, Text, StyleSheet } from "react-native";
+import { View, TextInput, ScrollView, TouchableOpacity, Text, StyleSheet } from "react-native";
 
 // Free-text field with autocomplete suggestions drawn from values you've
 // already used - used for category, place, and person fields alike. There
@@ -25,12 +25,13 @@ export default function TagInput({ value, onChange, suggestions, placeholder }) 
       />
       {showSuggestions && (
         <View style={styles.suggestionBox}>
-          <FlatList
-            data={filtered.slice(0, 6)}
-            keyExtractor={(item) => item}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => (
+          {/* A plain ScrollView, not a FlatList - nesting a virtualized list
+              inside the screen's outer ScrollView made taps on suggestions
+              register unreliably on Android. */}
+          <ScrollView keyboardShouldPersistTaps="handled">
+            {filtered.slice(0, 6).map((item) => (
               <TouchableOpacity
+                key={item}
                 style={styles.suggestionItem}
                 onPress={() => {
                   onChange(item);
@@ -39,8 +40,8 @@ export default function TagInput({ value, onChange, suggestions, placeholder }) 
               >
                 <Text>{item}</Text>
               </TouchableOpacity>
-            )}
-          />
+            ))}
+          </ScrollView>
         </View>
       )}
     </View>

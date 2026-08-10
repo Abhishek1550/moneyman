@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,19 +14,26 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { useUid } from "../lib/AuthContext";
 import { addManualExpense, addSplitExpense } from "../lib/expenses";
 import { addTagIfMissing, subscribeToTags } from "../lib/tags";
+import { findOrCreateCategory } from "../lib/categories";
+import { findOrCreateSubcategory } from "../lib/subcategories";
+import { findOrCreatePlace } from "../lib/places";
+import { useCategoryLookup } from "../lib/categoryLookup";
+import { usePlaceLookup } from "../lib/placeLookup";
 import { formatDate } from "../lib/dateUtils";
 import TagInput from "../components/TagInput";
+import PlaceInput from "../components/PlaceInput";
 
 export default function AddExpenseScreen({ navigation }) {
   const uid = useUid();
-  const [categories, setCategories] = useState([]);
-  const [places, setPlaces] = useState([]);
+  const { categories, subcategories, findCategoryByName } = useCategoryLookup(uid);
+  const { places } = usePlaceLookup(uid);
   const [people, setPeople] = useState([]);
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("");
+  const [subcategory, setSubcategory] = useState("");
   const [note, setNote] = useState("");
   const [place, setPlace] = useState("");
-  const [mapsLink, setMapsLink] = useState("");
+  const [pendingPlaceData, setPendingPlaceData] = useState(null); // { mapsLink, placeId } | null
   const [person, setPerson] = useState("");
   const [date, setDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -34,9 +41,41 @@ export default function AddExpenseScreen({ navigation }) {
   const [months, setMonths] = useState("3");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => subscribeToTags(uid, "categories", setCategories), [uid]);
-  useEffect(() => subscribeToTags(uid, "places", setPlaces), [uid]);
   useEffect(() => subscribeToTags(uid, "people", setPeople), [uid]);
+
+  const activePlaceNames = useMemo(
+    () => places.filter((p) => !p.archived).map((p) => p.name),
+    [places]
+  );
+
+  function handlePlaceTextChange(text) {
+    setPlace(text);
+    setPendingPlaceData(null);
+  }
+
+  function handleResolvedPlace({ name, mapsLink, placeId }) {
+    setPlace(name);
+    setPendingPlaceData({ mapsLink, placeId });
+  }
+
+  const activeCategoryNames = useMemo(
+    () => categories.filter((c) => !c.archived).map((c) => c.name),
+    [categories]
+  );
+
+  // Only suggest subcategories previously used under whichever existing
+  // category matches the currently typed text, not the full flat list.
+  const subcategorySuggestions = useMemo(() => {
+    const matched = findCategoryByName(category);
+    if (!matched) return [];
+    return [
+      ...new Set(
+        subcategories
+          .filter((s) => s.categoryId === matched.id && !s.archived)
+          .map((s) => s.name)
+      ),
+    ].sort();
+  }, [subcategories, category, findCategoryByName]);
 
   const canSave =
     amount.trim().length > 0 &&
@@ -49,15 +88,24 @@ export default function AddExpenseScreen({ navigation }) {
     if (!canSave || saving) return;
     setSaving(true);
     try {
-      await addTagIfMissing(uid, "categories", category);
-      if (place.trim()) await addTagIfMissing(uid, "places", place);
+      const categoryId = await findOrCreateCategory(uid, category);
+      const subcategoryId = subcategory.trim()
+        ? await findOrCreateSubcategory(uid, categoryId, subcategory)
+        : null;
+      const placeId = place.trim()
+        ? await findOrCreatePlace(uid, {
+            name: place,
+            mapsLink: pendingPlaceData?.mapsLink,
+            placeId: pendingPlaceData?.placeId,
+          })
+        : null;
       if (person.trim()) await addTagIfMissing(uid, "people", person);
 
       const shared = {
-        category: category.trim(),
+        categoryId,
+        subcategoryId,
         note,
-        place: place.trim(),
-        mapsLink: mapsLink.trim(),
+        placeId,
         person: person.trim(),
       };
 
@@ -84,7 +132,7 @@ export default function AddExpenseScreen({ navigation }) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.label}>{isSplit ? "Total amount" : "Amount"}</Text>
       <TextInput
         style={styles.input}
@@ -95,27 +143,26 @@ export default function AddExpenseScreen({ navigation }) {
       />
 
       <Text style={styles.label}>Category</Text>
-      <TagInput value={category} onChange={setCategory} suggestions={categories} placeholder="Category" />
+      <TagInput value={category} onChange={setCategory} suggestions={activeCategoryNames} placeholder="Category" />
+
+      <Text style={styles.label}>Subcategory (optional)</Text>
+      <TagInput
+        value={subcategory}
+        onChange={setSubcategory}
+        suggestions={subcategorySuggestions}
+        placeholder="e.g. Groceries, Fuel"
+      />
 
       <Text style={styles.label}>Note (optional)</Text>
       <TextInput style={styles.input} value={note} onChangeText={setNote} placeholder="Note" />
 
       <Text style={styles.label}>Place (optional)</Text>
-      <TagInput value={place} onChange={setPlace} suggestions={places} placeholder="e.g. Third Wave Coffee" />
-
-      {!!place.trim() && (
-        <>
-          <Text style={styles.label}>Maps link (optional)</Text>
-          <TextInput
-            style={styles.input}
-            value={mapsLink}
-            onChangeText={setMapsLink}
-            placeholder="Paste a Google Maps share link"
-            autoCapitalize="none"
-            keyboardType="url"
-          />
-        </>
-      )}
+      <PlaceInput
+        value={place}
+        onChange={handlePlaceTextChange}
+        savedPlaceNames={activePlaceNames}
+        onResolvedPlace={handleResolvedPlace}
+      />
 
       <Text style={styles.label}>Person (optional)</Text>
       <TagInput value={person} onChange={setPerson} suggestions={people} placeholder="e.g. Rohan, Mom" />

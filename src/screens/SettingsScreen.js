@@ -1,174 +1,59 @@
-import { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Alert,
-} from "react-native";
-import { useAuthEmail } from "../lib/AuthContext";
-import { linkEmailAccount, signInWithBackupAccount } from "../lib/auth";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { useUid, useAuthEmail } from "../lib/AuthContext";
+import { useCategoryLookup } from "../lib/categoryLookup";
+import { usePlaceLookup } from "../lib/placeLookup";
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ navigation }) {
+  const uid = useUid();
   const email = useAuthEmail();
-
-  const [linkEmail, setLinkEmail] = useState("");
-  const [linkPassword, setLinkPassword] = useState("");
-  const [linking, setLinking] = useState(false);
-
-  const [restoreEmail, setRestoreEmail] = useState("");
-  const [restorePassword, setRestorePassword] = useState("");
-  const [restoring, setRestoring] = useState(false);
-
-  async function handleSecure() {
-    if (!linkEmail.trim() || linkPassword.length < 6) {
-      Alert.alert("Check the fields", "Enter an email and a password of at least 6 characters.");
-      return;
-    }
-    setLinking(true);
-    try {
-      await linkEmailAccount(linkEmail.trim(), linkPassword);
-      setLinkEmail("");
-      setLinkPassword("");
-      Alert.alert("Data secured", "Your data is now backed up to this email.");
-    } catch (err) {
-      Alert.alert("Couldn't secure your data", err.message);
-    } finally {
-      setLinking(false);
-    }
-  }
-
-  function handleRestore() {
-    if (!restoreEmail.trim() || !restorePassword) {
-      Alert.alert("Check the fields", "Enter the email and password you backed up with.");
-      return;
-    }
-    Alert.alert(
-      "Switch to this backup?",
-      email
-        ? "This replaces the current account on this device."
-        : "This device's data hasn't been backed up yet - if you continue, it will no longer be reachable from this app.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Continue",
-          style: "destructive",
-          onPress: async () => {
-            setRestoring(true);
-            try {
-              await signInWithBackupAccount(restoreEmail.trim(), restorePassword);
-              setRestoreEmail("");
-              setRestorePassword("");
-            } catch (err) {
-              Alert.alert("Couldn't sign in", err.message);
-            } finally {
-              setRestoring(false);
-            }
-          },
-        },
-      ]
-    );
-  }
+  const { categories } = useCategoryLookup(uid);
+  const { places } = usePlaceLookup(uid);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.sectionTitle}>Backup</Text>
-      {email ? (
-        <View style={styles.statusBox}>
-          <Text style={styles.statusText}>✓ Backed up as {email}</Text>
-          <Text style={styles.hint}>Your data is safe even if you reinstall the app or switch phones.</Text>
+    <View style={styles.container}>
+      <TouchableOpacity style={styles.row} onPress={() => navigation.navigate("BackupSettings")}>
+        <View>
+          <Text style={styles.rowTitle}>Sign in & Backup</Text>
+          <Text style={styles.rowSubtitle}>{email ? `Backed up as ${email}` : "Not backed up yet"}</Text>
         </View>
-      ) : (
-        <>
-          <View style={styles.statusBox}>
-            <Text style={styles.statusTextWarning}>Your data is only stored on this device.</Text>
-            <Text style={styles.hint}>Add an email below to back it up and be able to recover it later.</Text>
-          </View>
-
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            value={linkEmail}
-            onChangeText={setLinkEmail}
-            placeholder="you@example.com"
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            value={linkPassword}
-            onChangeText={setLinkPassword}
-            placeholder="At least 6 characters"
-            secureTextEntry
-          />
-          <TouchableOpacity style={styles.button} onPress={handleSecure} disabled={linking}>
-            <Text style={styles.buttonText}>{linking ? "Securing..." : "Secure my data"}</Text>
-          </TouchableOpacity>
-        </>
-      )}
-
-      <Text style={styles.sectionTitle}>Restore a backup</Text>
-      <Text style={styles.hint}>
-        Reinstalled the app or switched phones? Sign in with the email you backed up with to get your data back.
-      </Text>
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        style={styles.input}
-        value={restoreEmail}
-        onChangeText={setRestoreEmail}
-        placeholder="you@example.com"
-        autoCapitalize="none"
-        keyboardType="email-address"
-      />
-      <Text style={styles.label}>Password</Text>
-      <TextInput
-        style={styles.input}
-        value={restorePassword}
-        onChangeText={setRestorePassword}
-        placeholder="Your password"
-        secureTextEntry
-      />
-      <TouchableOpacity style={styles.buttonSecondary} onPress={handleRestore} disabled={restoring}>
-        <Text style={styles.buttonSecondaryText}>{restoring ? "Signing in..." : "Sign in"}</Text>
+        <Text style={styles.chevron}>›</Text>
       </TouchableOpacity>
-    </ScrollView>
+
+      <TouchableOpacity style={styles.row} onPress={() => navigation.navigate("Categories")}>
+        <View>
+          <Text style={styles.rowTitle}>Categories</Text>
+          <Text style={styles.rowSubtitle}>
+            {categories.length === 0 ? "None yet" : `${categories.length} categor${categories.length === 1 ? "y" : "ies"}`}
+          </Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.row} onPress={() => navigation.navigate("Places")}>
+        <View>
+          <Text style={styles.rowTitle}>Places</Text>
+          <Text style={styles.rowSubtitle}>
+            {places.length === 0 ? "None yet" : `${places.length} place${places.length === 1 ? "" : "s"}`}
+          </Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#fff" },
-  content: { padding: 16, paddingBottom: 40 },
-  sectionTitle: { fontSize: 16, fontWeight: "600", marginTop: 24, marginBottom: 12 },
-  statusBox: { backgroundColor: "#f6f6f6", borderRadius: 8, padding: 12, marginBottom: 8 },
-  statusText: { color: "#16a34a", fontWeight: "600" },
-  statusTextWarning: { color: "#b45309", fontWeight: "600" },
-  hint: { fontSize: 12, color: "#888", marginTop: 4 },
-  label: { fontSize: 14, color: "#555", marginBottom: 6, marginTop: 16 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    fontSize: 16,
-  },
-  button: {
-    backgroundColor: "#2563eb",
-    borderRadius: 8,
-    padding: 14,
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
   },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  buttonSecondary: {
-    borderWidth: 1,
-    borderColor: "#2563eb",
-    borderRadius: 8,
-    padding: 14,
-    alignItems: "center",
-    marginTop: 20,
-  },
-  buttonSecondaryText: { color: "#2563eb", fontSize: 16, fontWeight: "600" },
+  rowTitle: { fontSize: 16, fontWeight: "600" },
+  rowSubtitle: { fontSize: 13, color: "#888", marginTop: 2 },
+  chevron: { fontSize: 22, color: "#ccc" },
 });

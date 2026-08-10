@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUid } from "../lib/AuthContext";
 import { subscribeToRecurring, stopRecurring, deleteRecurringTemplate } from "../lib/recurring";
+import { useCategoryLookup } from "../lib/categoryLookup";
+import { usePlaceLookup } from "../lib/placeLookup";
 import { formatDate } from "../lib/dateUtils";
 
 export default function RecurringListScreen({ navigation }) {
   const uid = useUid();
+  const insets = useSafeAreaInsets();
+  const { categoryName, subcategoryName } = useCategoryLookup(uid);
+  const { placeName } = usePlaceLookup(uid);
   const [templates, setTemplates] = useState([]);
 
   useEffect(() => subscribeToRecurring(uid, setTemplates), [uid]);
@@ -25,14 +31,24 @@ export default function RecurringListScreen({ navigation }) {
   }
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["bottom"]}>
       <FlatList
         data={templates.sort((a, b) => b.startDate - a.startDate)}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.category}>{item.category}</Text>
+              <Text style={styles.category}>
+                {categoryName(item.categoryId)}
+                {item.subcategoryId && ` › ${subcategoryName(item.subcategoryId)}`}
+              </Text>
+              {!!(item.placeId || item.person) && (
+                <Text style={styles.tags}>
+                  {[item.placeId ? placeName(item.placeId) : null, item.person]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              )}
               {!!item.note && <Text style={styles.note}>{item.note}</Text>}
               <Text style={styles.meta}>
                 ₹{item.amount.toFixed(2)} / month · from {formatDate(item.startDate)}
@@ -59,10 +75,13 @@ export default function RecurringListScreen({ navigation }) {
         }
       />
 
-      <TouchableOpacity style={styles.fab} onPress={() => navigation.navigate("AddRecurring")}>
+      <TouchableOpacity
+        style={[styles.fab, { bottom: 20 + insets.bottom }]}
+        onPress={() => navigation.navigate("AddRecurring")}
+      >
         <Text style={styles.fabText}>+</Text>
       </TouchableOpacity>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -76,6 +95,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "#eee",
   },
   category: { fontSize: 16, fontWeight: "600" },
+  tags: { fontSize: 13, color: "#2563eb", marginTop: 2 },
   note: { fontSize: 14, color: "#555", marginTop: 2 },
   meta: { fontSize: 12, color: "#888", marginTop: 4 },
   statusActive: { fontSize: 12, color: "#16a34a", marginTop: 4, fontWeight: "600" },
@@ -87,7 +107,6 @@ const styles = StyleSheet.create({
   fab: {
     position: "absolute",
     right: 20,
-    bottom: 20,
     width: 56,
     height: 56,
     borderRadius: 28,

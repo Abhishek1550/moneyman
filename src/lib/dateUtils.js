@@ -15,10 +15,34 @@ export function startOfMonth(date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
+export function endOfMonth(date) {
+  const d = new Date(date);
+  return endOfDay(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+}
+
 export function startOfDay(date) {
   const d = new Date(date);
   d.setHours(0, 0, 0, 0);
   return d;
+}
+
+export function endOfDay(date) {
+  const d = new Date(date);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
+// Week starts on Sunday (getDay() === 0).
+export function startOfWeek(date) {
+  const d = startOfDay(date);
+  d.setDate(d.getDate() - d.getDay());
+  return d;
+}
+
+export function endOfWeek(date) {
+  const d = startOfWeek(date);
+  d.setDate(d.getDate() + 6);
+  return endOfDay(d);
 }
 
 export function formatDate(date) {

@@ -49,14 +49,14 @@ export function subscribeToRecurring(uid, callback) {
 // (e.g. rent for the next 6 months).
 export async function addRecurringExpense(
   uid,
-  { amount, category, note, startDate, endDate, place, mapsLink, person }
+  { amount, categoryId, subcategoryId, note, startDate, endDate, placeId, person }
 ) {
   const ref = await addDoc(recurringCollection(uid), {
     amount,
-    category,
+    categoryId,
+    subcategoryId: subcategoryId || null,
     note: note || "",
-    place: place || "",
-    mapsLink: mapsLink || "",
+    placeId: placeId || null,
     person: person || "",
     startDate: Timestamp.fromDate(startDate),
     endDate: endDate ? Timestamp.fromDate(endDate) : null,
@@ -126,10 +126,10 @@ export async function runRecurringBackfill(uid, templateIds = null) {
       const ref = doc(expensesCollection(uid));
       batch.set(ref, {
         amount: template.amount,
-        category: template.category,
+        categoryId: template.categoryId,
+        subcategoryId: template.subcategoryId || null,
         note: template.note || "",
-        place: template.place || "",
-        mapsLink: template.mapsLink || "",
+        placeId: template.placeId || null,
         person: template.person || "",
         date: Timestamp.fromDate(entryDate),
         source: "recurring",
