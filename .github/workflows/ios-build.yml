@@ -1,0 +1,38 @@
+name: iOS Build (personal signing, no paid Apple account)
+
+# Manual trigger only - an iOS build isn't needed on every push, and macOS
+# runner minutes (free for public repos, metered on private ones) shouldn't
+# be spent automatically. Run it from the Actions tab when you actually want
+# a fresh .ipa to sideload.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      # Requires the iOS credentials for this project/profile to already
+      # exist under your Expo account (set up once, interactively, via
+      # `npx eas-cli credentials` - see VERSION_1.md). EXPO_TOKEN lets this
+      # job authenticate to your Expo account without an interactive login.
+      - name: Build iOS (local, unsigned-by-EAS-cloud)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx eas-cli build --platform ios --profile preview --local --non-interactive --output ./moneyman.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: moneyman-ios
+          path: ./moneyman.ipa

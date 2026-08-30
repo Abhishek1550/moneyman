@@ -57,15 +57,17 @@ Fill in `.env` with:
 npx expo start
 ```
 
-Scan the QR code with the **Expo Go** app on your phone (Android or iOS).
+Scan the QR code with the **Expo Go** app on your phone (Android or iOS). This requires `npx expo start` to be running on your computer every time — Expo Go loads the app live from that dev server, so closing the terminal or losing the connection means the app can't load until you start it again.
 
-### Build a standalone app
+### Build a standalone app (Android)
 
 ```bash
 npx eas build --platform android --profile preview
 ```
 
-This produces an installable `.apk` you can put directly on your phone — no laptop or Expo Go needed afterward. See [VERSION_1.md](VERSION_1.md) for the one-time EAS/Firebase/Google Cloud setup this depends on.
+This produces an installable `.apk` you can put directly on your phone — a real, standalone app with no laptop or Expo Go needed afterward. See [VERSION_1.md](VERSION_1.md) for the one-time EAS/Firebase/Google Cloud setup this depends on.
+
+There's no equivalent one-command standalone build for iOS yet — a real, standalone iOS app (same no-laptop-needed experience as the Android APK) requires an Apple Developer Program membership ($99/year) and distributing through TestFlight. Until/unless that's set up, iOS testing stays on Expo Go above.
 
 ## Project structure
 
