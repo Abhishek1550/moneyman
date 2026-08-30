@@ -51,7 +51,12 @@ jobs:
       - name: Build unsigned .app
         run: |
           WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).workspace.schemes[0]))")
+          # The workspace's own scheme list includes shared schemes from
+          # dependency pods too (e.g. "EASClient" from expo-updates), sorted
+          # alphabetically - picking schemes[0] grabbed that instead of the
+          # app. Expo-prebuilt projects always name the app scheme after the
+          # workspace file itself, so derive it directly instead.
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
           xcodebuild build \
             -workspace "$WORKSPACE" \
