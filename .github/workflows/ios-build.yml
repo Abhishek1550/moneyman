@@ -59,7 +59,6 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
-            -destination "generic/platform=iOS" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -67,7 +66,14 @@ jobs:
 
       - name: Package unsigned .ipa
         run: |
-          APP_PATH=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          echo "--- build/Build/Products contents ---"
+          find build/Build/Products -maxdepth 3 2>/dev/null || echo "(build/Build/Products not found)"
+          APP_PATH=$(find build/Build/Products -maxdepth 3 -name "*.app" | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app found under build/Build/Products - full build/ tree for debugging:"
+            find build -maxdepth 5
+            exit 1
+          fi
           echo "Found app at: $APP_PATH"
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
