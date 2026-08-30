@@ -1,9 +1,19 @@
-name: iOS Build (personal signing, no paid Apple account)
+name: iOS Build (unsigned, no paid Apple account)
 
 # Manual trigger only - an iOS build isn't needed on every push, and macOS
 # runner minutes (free for public repos, metered on private ones) shouldn't
 # be spent automatically. Run it from the Actions tab when you actually want
 # a fresh .ipa to sideload.
+#
+# This produces a COMPLETELY UNSIGNED .ipa. EAS's own iOS credentials flow
+# (eas-cli credentials / eas build --local) talks to Apple's Developer
+# Portal API, which requires a paid Apple Developer Program "team" to work
+# at all - a free, no-Program Apple ID has no team it can see there, even
+# though that same free Apple ID works fine for Xcode's "Personal Team"
+# signing. So this workflow does no Apple-account signing whatsoever - it
+# just builds the raw app. Signing happens entirely on your side, when
+# AltServer/SideStore installs this .ipa onto your phone using your free
+# Apple ID via their own (non-Apple-API) signing implementation.
 on:
   workflow_dispatch:
 
@@ -22,17 +32,41 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # Requires the iOS credentials for this project/profile to already
-      # exist under your Expo account (set up once, interactively, via
-      # `npx eas-cli credentials` - see VERSION_1.md). EXPO_TOKEN lets this
-      # job authenticate to your Expo account without an interactive login.
-      - name: Build iOS (local, unsigned-by-EAS-cloud)
+      # Pulls the same Firebase/Google Places values already registered as
+      # EAS Environment Variables (used by the Android EAS build) into a
+      # local .env.local file, so this raw build inlines them the same way.
+      - name: Pull env vars from EAS
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli build --platform ios --profile preview --local --non-interactive --output ./moneyman.ipa
+        run: npx eas-cli env:pull --environment preview
+
+      - name: Prebuild native iOS project
+        run: npx expo prebuild --platform ios
+
+      - name: Build unsigned archive
+        run: |
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).workspace.schemes[0]))")
+          echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
+          xcodebuild archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -archivePath build/moneyman.xcarchive \
+            -destination "generic/platform=iOS" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/moneyman.xcarchive/Products/Applications/*.app Payload/
+          zip -r moneyman-unsigned.ipa Payload
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: moneyman-ios
-          path: ./moneyman.ipa
+          name: moneyman-ios-unsigned
+          path: moneyman-unsigned.ipa

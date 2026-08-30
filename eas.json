@@ -10,9 +10,6 @@
       "environment": "preview",
       "android": {
         "buildType": "apk"
-      },
-      "ios": {
-        "simulator": false
       }
     }
   },
