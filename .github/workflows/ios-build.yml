@@ -43,16 +43,22 @@ jobs:
       - name: Prebuild native iOS project
         run: npx expo prebuild --platform ios
 
-      - name: Build unsigned archive
+      # Deliberately `build`, not `archive`: with code signing disabled,
+      # xcodebuild's archive action skips the step that copies the built
+      # .app into the .xcarchive's Products/Applications folder, leaving it
+      # empty. A plain build + derivedDataPath avoids that entirely - the
+      # .app just ends up under Build/Products/<config>-iphoneos/ instead.
+      - name: Build unsigned .app
         run: |
           WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" | head -1)
           SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>console.log(JSON.parse(d).workspace.schemes[0]))")
           echo "Using workspace: $WORKSPACE, scheme: $SCHEME"
-          xcodebuild archive \
+          xcodebuild build \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
-            -archivePath build/moneyman.xcarchive \
+            -sdk iphoneos \
+            -derivedDataPath build \
             -destination "generic/platform=iOS" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -61,8 +67,10 @@ jobs:
 
       - name: Package unsigned .ipa
         run: |
+          APP_PATH=$(find build/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          echo "Found app at: $APP_PATH"
           mkdir -p Payload
-          cp -r build/moneyman.xcarchive/Products/Applications/*.app Payload/
+          cp -r "$APP_PATH" Payload/
           zip -r moneyman-unsigned.ipa Payload
 
       - name: Upload IPA artifact
